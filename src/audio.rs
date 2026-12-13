@@ -228,6 +228,13 @@ impl Live {
         a
     }
 
+    /// The raw PCM input alone (no timestamps), for voice chat.
+    pub fn pcm_input_args(&self) -> Vec<String> {
+        let f = &self.feed;
+        vec!["-probesize".into(), "32".into(), "-analyzeduration".into(), "0".into(), "-f".into(), "f32le".into(),
+             "-ar".into(), f.rate.to_string(), "-ac".into(), f.channels.to_string(), "-i".into(), format!("tcp://127.0.0.1:{}", f.port)]
+    }
+
     /// Output options: both streams, Opus, keep the shared timestamps.
     pub fn output_args(&self) -> Vec<String> {
         let mut a: Vec<String> = ["-map", "0:v:0", "-map", "1:a:0", "-copyts", "-af", "aresample=async=1000:min_hard_comp=0.02"]

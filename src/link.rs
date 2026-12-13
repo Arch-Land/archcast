@@ -54,6 +54,8 @@ const T_CHAT: u8 = 5;
 /// Control messages (hardware info, speed test, clock comparison), sealed with the same
 /// end-to-end keys as the video: nothing of it is readable or forgeable on the way.
 const T_CTRL: u8 = 6;
+/// Voice chat (Opus in RTP), sealed with the same end-to-end keys as the video.
+const T_VOICE: u8 = 7;
 /// Protocol 3 (0.5): video/sound encrypted by archcast with post-quantum session keys.
 const MAGIC: &[u8; 3] = b"AC3";
 /// 0.2-0.4: refused with a clear "update archcast" message.
@@ -271,6 +273,7 @@ struct Shared {
     crypt: Mutex<Option<Crypt>>,
     /// Where control messages from the friend go (already decrypted and checked).
     ctrl: Mutex<Option<std::sync::mpsc::Sender<Vec<u8>>>>,
+    voice: Mutex<Option<std::sync::mpsc::SyncSender<Vec<u8>>>>,
 }
 
 impl Shared {
@@ -345,6 +348,7 @@ impl Link {
             peer_ts: Mutex::new(None),
             rtt_ms: AtomicU32::new(0),
             ctrl: Mutex::new(None),
+            voice: Mutex::new(None),
             chat: Mutex::new(None),
             crypt: Mutex::new(None),
         });
@@ -434,6 +438,26 @@ impl Link {
     /// the path is down (nothing is ever sent in the clear).
     pub fn send_ctrl(&self, msg: &[u8]) -> bool {
         let Some(p) = self.sh.crypt.lock().unwrap().as_mut().map(|c| c.seal(T_CTRL, msg)) else { return false };
+        match &*self.sh.wan.lock().unwrap() {
+            Some((wan, to)) => {
+                wan_send(wan, &p, *to);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Voice packets from the friend (decrypted) arrive on the returned receiver. Bounded: if
+    /// nobody reads, packets are dropped instead of piling up.
+    pub fn voice_rx(&self) -> std::sync::mpsc::Receiver<Vec<u8>> {
+        let (tx, rx) = std::sync::mpsc::sync_channel(256);
+        *self.sh.voice.lock().unwrap() = Some(tx);
+        rx
+    }
+
+    /// Sends one voice packet, end-to-end encrypted. False without keys or path (never in the clear).
+    pub fn send_voice(&self, pkt: &[u8]) -> bool {
+        let Some(p) = self.sh.crypt.lock().unwrap().as_mut().map(|c| c.seal(T_VOICE, pkt)) else { return false };
         match &*self.sh.wan.lock().unwrap() {
             Some((wan, to)) => {
                 wan_send(wan, &p, *to);
@@ -694,6 +718,15 @@ fn manager(cfg: LinkCfg, sh: Arc<Shared>, share_sock: UdpSocket, listener: Socke
                     last_rx = Instant::now();
                     if let Some(tx) = &*sh.ctrl.lock().unwrap() {
                         let _ = tx.send(pt);
+                    }
+                }
+                T_VOICE => {
+                    let Some(pt) = sh.crypt.lock().unwrap().as_mut().and_then(|c| c.open(&buf[..n])) else {
+                        continue;
+                    };
+                    last_rx = Instant::now();
+                    if let Some(tx) = &*sh.voice.lock().unwrap() {
+                        let _ = tx.try_send(pt);
                     }
                 }
                 T_CHAT => {

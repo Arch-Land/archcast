@@ -19,6 +19,7 @@ window or from the command line. No accounts, no servers in the middle.
 - [First start: the shared key](#first-start-the-shared-key)
 - [Connect](#connect)
 - [What you share, and permission](#what-you-share-and-permission)
+- [Voice chat](#voice-chat)
 - [Chat and secrets](#chat-and-secrets)
 - [Quality profiles and performance](#quality-profiles-and-performance)
 - [Plugins (opt-in)](#plugins-opt-in)
@@ -119,6 +120,22 @@ screen. Closing it stops watching.
   `permission = /usr/bin/wf-recorder, screencopy, allow` to hyprland.conf. A wrong monitor name is
   reported with the list of connected monitors.
 - **Windows** has no system prompt for screen capture; archcast's own question is the safeguard.
+
+## Voice chat
+
+Turn on **Voice chat** on the Home page (or connect with `--voice`) to talk while connected, with
+or without screen sharing. **Mute** closes the microphone at once.
+
+- **Off at every start.** Your microphone is opened only while voice chat is on and you are not
+  muted. You hear your friend only while you have voice chat on too, like joining a call.
+- **End-to-end encrypted like the video.** Opus (speech mode, 32 kbit/s, 20 ms packets) is sealed
+  packet by packet with the post-quantum session keys (ChaCha20-Poly1305, keys from X25519 +
+  ML-KEM-1024, replay protection). Nothing is sent before those keys exist, and nothing in the clear.
+- **Local hardening.** Between archcast and ffmpeg/ffplay, sound only travels on 127.0.0.1.
+  archcast relays only packets from ffmpeg's own port, and checks every packet from the friend
+  (authentic, fresh, Opus, small) before playing it.
+- **Nothing is kept.** Nothing is recorded or logged. The small session file for the player lives in
+  a private temporary folder that is deleted when voice chat stops.
 
 ## Chat and secrets
 

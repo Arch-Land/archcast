@@ -71,6 +71,8 @@ struct Live {
     perf_done: usize,
     /// Tailnet key handover: "waiting IP", "code CODE IP NAME", "saved CODE", "cancelled", "error ...".
     tailkey: String,
+    /// Voice chat: "on|off MUTED HEARING" or "error ...".
+    voice: String,
     chat: ChatQueue,
 }
 
@@ -191,6 +193,7 @@ fn pump_lines(mut r: Box<dyn Read + Send>, live: Arc<Mutex<Live>>, log: Log, ctx
                     "peerinfo" if value.len() <= 4096 => l.peerinfo = value.into(),
                     "speed" => l.speed = value.into(),
                     "tailkey" => l.tailkey = value.into(),
+                    "voice" => l.voice = value.into(),
                     "perf" if l.perf.len() < 100 => {
                         l.perf.push(value.into());
                         l.perf_done += 1;
@@ -480,6 +483,9 @@ struct App {
     plugin_job: Option<(String, Session)>,
     plugin_msg: String,
     tailkey: Option<Session>,
+    /// Voice chat (never saved: off at every start, for privacy).
+    voice_on: bool,
+    voice_muted: bool,
 }
 
 impl App {
@@ -522,6 +528,8 @@ impl App {
             plugin_job: None,
             plugin_msg: String::new(),
             tailkey: None,
+            voice_on: false,
+            voice_muted: false,
         }
     }
 
@@ -599,6 +607,9 @@ impl App {
         }
         if !s.audio_from.is_empty() {
             a.extend(["--audio-from".into(), s.audio_from.clone()]);
+        }
+        if self.voice_on && !self.voice_muted {
+            a.push("--voice".into());
         }
         if s.upnp {
             a.push("--upnp".into());
@@ -810,6 +821,8 @@ impl App {
             });
             self.source_ui(ui);
         });
+        ui.add_space(8.0);
+        self.voice_card(ui);
         ui.add_space(12.0);
 
         ui.horizontal(|ui| {
@@ -917,6 +930,51 @@ impl App {
                 sess.send(&format!("source {spec}"));
             }
         }
+    }
+
+    fn voice_card(&mut self, ui: &mut egui::Ui) {
+        let state = self.live().map(|l| l.voice).unwrap_or_default();
+        card(ui, "Voice chat", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let label = if self.voice_on { "Voice chat on" } else { "Voice chat" };
+                let on = ui
+                    .toggle_value(&mut self.voice_on, label)
+                    .on_hover_text("Talk with your friend (end-to-end encrypted). Your microphone is used only while this is on and you are not muted.")
+                    .changed();
+                let mute = ui.add_enabled(self.voice_on, egui::Button::new(if self.voice_muted { "Unmute" } else { "Mute" }).selected(self.voice_muted)).clicked();
+                if mute {
+                    self.voice_muted = !self.voice_muted;
+                }
+                if let Some(sess) = self.session.as_mut().filter(|s| s.ended.is_none()) {
+                    if on {
+                        sess.send(if self.voice_on { "voice on" } else { "voice off" });
+                        if self.voice_on {
+                            sess.send(if self.voice_muted { "voice mute" } else { "voice unmute" });
+                        }
+                    }
+                    if mute {
+                        sess.send(if self.voice_muted { "voice mute" } else { "voice unmute" });
+                    }
+                }
+                let mut w = state.split(' ');
+                match (w.next(), w.next(), w.next()) {
+                    (Some("error"), _, _) => {
+                        ui.colored_label(AMBER, state.trim_start_matches("error ").to_string());
+                    }
+                    (Some("on"), Some(m), Some(h)) => {
+                        ui.label(if m == "1" { "mic off" } else { "mic live" });
+                        if h == "1" {
+                            pill(ui, "friend talking", GREEN);
+                        }
+                    }
+                    _ if self.voice_on && self.session.is_none() => {
+                        ui.label("starts when you connect");
+                    }
+                    _ => {}
+                }
+            });
+            hint(ui, "Your friend hears you only when they have voice chat on too. Nothing is recorded.");
+        });
     }
 
     fn status_card(&mut self, ui: &mut egui::Ui) {
