@@ -52,7 +52,7 @@ impl Mic {
     fn start() -> Result<Mic, String> {
         // ARCHCAST_TEST_VOICE=1: a test tone instead of the microphone (tests without a mic)
         let src = if std::env::var_os("ARCHCAST_TEST_VOICE").is_some() { audio::Source::Tone } else { audio::Source::Picked(vec![Pick::Mic]) };
-        let sound = audio::Live::start(&src).map_err(|e| format!("microphone: {e}"))?;
+        let sound = audio::Live::start(&src, &audio::Opts::voice()).map_err(|e| format!("microphone: {e}"))?;
         let sock = UdpSocket::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
         let port = sock.local_addr().map_err(|e| e.to_string())?.port();
         let from = free_port().map_err(|e| e.to_string())?;
