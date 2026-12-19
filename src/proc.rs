@@ -383,3 +383,36 @@ mod bundle {
         Ok(dir)
     }
 }
+
+/// `-thread_queue_size N` for the next ffmpeg input, if this ffmpeg takes it there: ffmpeg 9.1
+/// made it an output-only option (the demuxer queues grow by themselves) and refuses it before
+/// an input. Checked once by asking ffmpeg for its options.
+pub fn input_queue(n: u32) -> Vec<String> {
+    static TAKES_IT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let ok = *TAKES_IT.get_or_init(|| {
+        hidden_cmd(tool("ffmpeg"))
+            .args(["-hide_banner", "-h", "full"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .is_ok_and(|o| input_queue_listed(&String::from_utf8_lossy(&o.stdout)))
+    });
+    if ok { vec!["-thread_queue_size".into(), n.to_string()] } else { vec![] }
+}
+
+/// The input variant reads "...queued packets from the demuxer" in `ffmpeg -h full`.
+fn input_queue_listed(help: &str) -> bool {
+    help.lines().any(|l| l.trim_start().starts_with("-thread_queue_size") && l.contains("demuxer"))
+}
+
+#[cfg(test)]
+mod queue_tests {
+    #[test]
+    fn input_queue_only_where_ffmpeg_takes_it() {
+        let v90 = "-thread_queue_size  set the maximum number of queued packets from the demuxer\n";
+        let v91 = "-thread_queue_size  set the maximum number of queued packets per stream on the muxer\n";
+        assert!(super::input_queue_listed(v90));
+        assert!(!super::input_queue_listed(v91));
+        assert!(!super::input_queue_listed(""));
+    }
+}

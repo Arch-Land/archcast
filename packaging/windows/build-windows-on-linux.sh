@@ -9,8 +9,8 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
-FFMPEG_URL=${FFMPEG_URL:-https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-N-129473-g979c397ce7-win64-gpl-shared.zip}
-FFMPEG_SHA256=${FFMPEG_SHA256:-3c665c2032a2b5820c628fbb40472df695a12b0c769b7f289f6f45a58e46e84a}
+FFMPEG_URL=${FFMPEG_URL:-https://github.com/GyanD/codexffmpeg/releases/download/9.0/ffmpeg-9.0-full_build-shared.zip}
+FFMPEG_SHA256=${FFMPEG_SHA256:-18c9aa44ae38749eb59596ff5a0474144cafe20726001123956cd7e6f5c6af35}
 TARGET=x86_64-pc-windows-gnu
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 WORK="$ROOT/target/windows-on-linux"
@@ -40,7 +40,7 @@ unzip -q "$WORK/ffmpeg.zip" -d "$WORK/raw"
 BIN=$(find "$WORK/raw" -type d -name bin | head -1)
 mkdir -p "$WORK/ffbundle"
 cp "$BIN/ffmpeg.exe" "$BIN/ffplay.exe" "$BIN"/*.dll "$WORK/ffbundle/"
-cp "$(find "$WORK/raw" -name LICENSE.txt | head -1)" "$WORK/ffbundle/FFMPEG-LICENSE.txt"
+cp "$(find "$WORK/raw" -type f \( -name LICENSE -o -name LICENSE.txt \) | head -1)" "$WORK/ffbundle/FFMPEG-LICENSE.txt"
 # the build must support SRT (encrypted transport) and gdigrab (screen capture)
 grep -qa "libsrt" "$WORK"/ffbundle/avformat-*.dll || { echo "ffmpeg build lacks SRT"; exit 1; }
 grep -qa "gdigrab" "$WORK"/ffbundle/avdevice-*.dll || { echo "ffmpeg build lacks gdigrab"; exit 1; }
