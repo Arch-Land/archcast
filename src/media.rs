@@ -87,6 +87,10 @@ const ANALYZE_US: &str = "700000";
 /// kept (`nobuffer`), so this costs no delay, only a slower start when packets were lost.
 const VIEW_PROBESIZE: &str = "8000000";
 const VIEW_ANALYZE_US: &str = "3000000";
+/// `record` gives up after this many failed starts of ffmpeg in a row...
+const RECORD_TRIES: u32 = 8;
+/// ...or when the friend's stream is gone this long after a failed start.
+const RECORD_GIVE_UP: Duration = Duration::from_secs(15);
 
 /// "12M" -> 12000, "2500k" -> 2500 (kbit/s).
 pub fn bitrate_kbit(b: &str) -> Option<u64> {
@@ -1086,6 +1090,11 @@ fn viewer_args(url: &str, info: Option<StreamInfo>, fast: bool) -> Vec<String> {
     a
 }
 
+/// True if ffmpeg wrote `out` (non-empty, modified after `t`): a recording exists.
+fn wrote_since(out: &str, t: std::time::SystemTime) -> bool {
+    std::fs::metadata(out).is_ok_and(|md| md.len() > 0 && md.modified().is_ok_and(|w| w + Duration::from_secs(1) >= t))
+}
+
 /// Runs until stop: shows (or records) the friend's screen whenever they stream.
 /// Returns true for `record` when a recording was completed.
 pub fn view_loop(link: &Link, m: &MediaOpts) -> bool {
@@ -1098,12 +1107,23 @@ pub fn view_loop(link: &Link, m: &MediaOpts) -> bool {
         }
     };
     let mut recorded = false;
+    // `record` must end on its own: give up after repeated failures, or when the friend stops
+    // streaming after a failed try (otherwise it would wait for them forever).
+    let mut failed = 0u32;
+    let mut gone_since: Option<Instant> = None;
     loop {
         if stopping() {
             break;
         }
         let watching = link.flags() & FLAG_VIEW != 0;
         if !(watching && link.peer().has(FLAG_STREAMING) && link.secure()) {
+            if m.record_to.is_some() && failed > 0 {
+                let since = *gone_since.get_or_insert_with(Instant::now);
+                if since.elapsed() > RECORD_GIVE_UP {
+                    eprintln!("[record] the friend's stream ended before anything could be recorded");
+                    break;
+                }
+            }
             state(if watching { "waiting" } else { "off" });
             link.wait_change(Duration::from_millis(500));
             continue;
@@ -1113,6 +1133,7 @@ pub fn view_loop(link: &Link, m: &MediaOpts) -> bool {
         while peer_stream().is_none() && wait.elapsed() < Duration::from_millis(700) && !stopping() {
             thread::sleep(Duration::from_millis(20));
         }
+        gone_since = None;
         let info = peer_stream();
         if m.record_to.is_none() {
             eprintln!(
@@ -1123,6 +1144,7 @@ pub fn view_loop(link: &Link, m: &MediaOpts) -> bool {
                 if m.gamemode { "game mode: each picture shown at once" } else { "picture and sound in sync" }
             );
         }
+        let spawned = std::time::SystemTime::now();
         let mut p = match spawn_viewer(link, m, info) {
             Ok(p) => p,
             Err(e) => {
@@ -1151,13 +1173,15 @@ pub fn view_loop(link: &Link, m: &MediaOpts) -> bool {
         };
         let ran = p.started.elapsed();
         p.stop();
-        if m.record_to.is_some() {
-            if ran > Duration::from_secs(3) {
+        if let Some(out) = &m.record_to {
+            if ran > Duration::from_secs(3) && wrote_since(out, spawned) {
                 recorded = true;
                 eprintln!("[record] stream ended; recording saved");
                 break;
             }
-            if nap(Duration::from_secs(1)) {
+            failed += 1;
+            eprintln!("[record] could not record the friend's stream (try {failed} of {RECORD_TRIES}; see ffmpeg's message above)");
+            if failed >= RECORD_TRIES || nap(Duration::from_secs(1)) {
                 break;
             }
             continue;

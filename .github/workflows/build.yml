@@ -87,8 +87,11 @@ jobs:
     runs-on: windows-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      FFMPEG_URL: https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-N-129473-g979c397ce7-win64-gpl-shared.zip
-      FFMPEG_SHA256: 3c665c2032a2b5820c628fbb40472df695a12b0c769b7f289f6f45a58e46e84a
+      # A tagged ffmpeg release build (gyan.dev, mirrored on GitHub; GPL "full" build with SRT,
+      # libopus, gdigrab/ddagrab, NVENC/QSV/AMF). Release tags stay downloadable; nightly
+      # "autobuild" tags are deleted after a few weeks, which broke the build before.
+      FFMPEG_URL: https://github.com/GyanD/codexffmpeg/releases/download/9.0/ffmpeg-9.0-full_build-shared.zip
+      FFMPEG_SHA256: 18c9aa44ae38749eb59596ff5a0474144cafe20726001123956cd7e6f5c6af35
     defaults:
       run:
         shell: pwsh
@@ -106,7 +109,9 @@ jobs:
           $bin = Get-ChildItem ffraw -Recurse -Directory -Filter bin | Select-Object -First 1
           New-Item -ItemType Directory ffbundle | Out-Null
           Copy-Item "$($bin.FullName)\ffmpeg.exe", "$($bin.FullName)\ffplay.exe", "$($bin.FullName)\*.dll" ffbundle\
-          Copy-Item (Get-ChildItem ffraw -Recurse -Filter LICENSE.txt | Select-Object -First 1).FullName ffbundle\FFMPEG-LICENSE.txt
+          $license = Get-ChildItem ffraw -Recurse -File | Where-Object { $_.Name -match '^LICENSE(\.txt)?$' } | Select-Object -First 1
+          if (-not $license) { throw "ffmpeg ZIP has no LICENSE file" }
+          Copy-Item $license.FullName ffbundle\FFMPEG-LICENSE.txt
           $protocols = (& ffbundle\ffmpeg.exe -hide_banner -protocols 2>&1) -join "`n"
           $devices = (& ffbundle\ffmpeg.exe -hide_banner -devices 2>&1) -join "`n"
           if ($protocols -notmatch '(?m)^\s*srt\s*$') { throw "ffmpeg build lacks SRT" }
@@ -249,10 +254,11 @@ jobs:
           archcast doctor
           archcast share 127.0.0.2 --bind 127.0.0.1 --test-source --seconds 6 2> share.log &
           sleep 1
-          timeout 120 archcast record 127.0.0.1 --bind 127.0.0.2 --out e2e.mkv 2> rec.log
-          wait
-          tr '\r' '\n' < share.log | grep -v '^frame='
-          tr '\r' '\n' < rec.log | grep -v '^size='
+          rc=0; timeout 120 archcast record 127.0.0.1 --bind 127.0.0.2 --out e2e.mkv 2> rec.log || rc=$?
+          wait || true
+          echo "--- share"; tr '\r' '\n' < share.log | grep -v '^frame=' || true
+          echo "--- record (exit $rc)"; tr '\r' '\n' < rec.log | grep -v '^size=' || true
+          [ "$rc" -eq 0 ]
           grep -q "direct path OPEN" rec.log
           size=$(stat -c %s e2e.mkv); echo "recorded $size bytes"; [ "$size" -gt 100000 ]
           ffprobe -v error -show_entries stream=codec_name -of csv=p=0 e2e.mkv | tee streams.txt
