@@ -293,9 +293,8 @@ impl Live {
     pub fn input_args(&self) -> Vec<String> {
         // nothing to probe (the format is given): no start-up delay. A deep queue between
         // ffmpeg's reading thread and its encoder: a busy moment never blocks the reading.
-        let mut a: Vec<String> = ["-thread_queue_size", "1024", "-probesize", "32", "-analyzeduration", "0", "-f", "f32le"]
-            .map(String::from)
-            .to_vec();
+        let mut a = crate::proc::input_queue(1024);
+        a.extend(["-probesize", "32", "-analyzeduration", "0", "-f", "f32le"].map(String::from));
         a.extend(["-ar".into(), RATE.to_string(), "-ac".into(), CHANNELS.to_string()]);
         // The first packet is stamped when it has arrived whole (4096 bytes): its first sample
         // was captured that much earlier, plus the jitter buffer's delay. The rest of the sound

@@ -759,7 +759,8 @@ fn spawn_stream(link: &Link, m: &MediaOpts, cap: &Capture, enc: &Enc, wl: &mut O
         match av {
             Some(x) => {
                 a.extend(x.video_input_opts(wayland_video_lag(m)));
-                a.extend(s(&["-thread_queue_size", "64", "-f", "mpegts", "-i", "-"]));
+                a.extend(crate::proc::input_queue(64));
+                a.extend(s(&["-f", "mpegts", "-i", "-"]));
                 a.extend(x.input_args());
                 a.extend(x.output_args());
                 a.extend(s(&["-c:v", "copy"]));
@@ -781,7 +782,7 @@ fn spawn_stream(link: &Link, m: &MediaOpts, cap: &Capture, enc: &Enc, wl: &mut O
     }
     // room between capture and encoder: a frame that takes long to encode (a scene change)
     // never blocks the capture
-    a.extend(s(&["-thread_queue_size", "64"]));
+    a.extend(crate::proc::input_queue(64));
     a.extend(input);
     if let Some(x) = av {
         a.extend(x.input_args());
