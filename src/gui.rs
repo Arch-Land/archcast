@@ -1976,7 +1976,7 @@ impl App {
             ui.add_space(6.0);
             self.update_ui(ui);
             ui.add_space(6.0);
-            ui.hyperlink_to("Source code and documentation", "https://github.com/Arch-Land/modules-archcast");
+            ui.hyperlink_to("Source code and documentation", "https://github.com/Arch-Land/archcast");
         });
     }
 
