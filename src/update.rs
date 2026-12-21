@@ -22,7 +22,7 @@ use std::io::{self, IsTerminal, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-pub const RELEASES: &str = "https://github.com/Arch-Land/modules-archcast/releases";
+pub const RELEASES: &str = "https://github.com/Arch-Land/archcast/releases";
 /// Base64 of the raw 32-byte Ed25519 public key; empty = updates disabled in this build.
 pub(crate) const PUBKEY_B64: &str = include_str!("../packaging/release-signing.pub");
 const MAX_SUMS: u64 = 64 * 1024;
