@@ -30,7 +30,7 @@ socket2 = "0.6.7"
 cpal = "0.18.2"
 windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }
 # Windows: record single apps (process loopback)
-wasapi = "0.28.0"
+wasapi = "0.29.0"
 
 [features]
 # Windows portable build: embed ffmpeg/ffplay. Set ARCHCAST_FFMPEG_ZIP to a zip with
